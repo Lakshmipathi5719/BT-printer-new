@@ -52,42 +52,49 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
-      - name: Download Android and Windows files
+      - name: Download Android and Windows build outputs
         uses: actions/download-artifact@v4
         with:
-          path: BT-Printer-Package
-      - name: Add setup instructions
+          path: build-artifacts
+      - name: Create requested single-folder layout
         run: |
-          cat > BT-Printer-Package/README-FIRST.txt <<'EOF'
-          BT PRINTER - QUICK START
+          mkdir -p BT-Printer-Project/APK BT-Printer-Project/Windows-Receiver BT-Printer-Project/Received-Files
+          cp build-artifacts/android-apk/app-debug.apk BT-Printer-Project/APK/BTPrinter.apk
+          cp -a build-artifacts/windows-receiver/. BT-Printer-Project/Windows-Receiver/
+          cat > BT-Printer-Project/README-FIRST.txt <<'EOF'
+          BT PRINTER PROJECT - QUICK START
 
-          ANDROID:
-          1. Open the android-apk folder.
-          2. Copy app-debug.apk to your Android phone and install it.
-          3. Allow the requested Bluetooth permissions.
+          FOLDER STRUCTURE
+          BT-Printer-Project/
+            APK/BTPrinter.apk
+            Windows-Receiver/BTPrinterReceiver.exe
+            Received Files/  (incoming files are automatically saved here)
 
-          WINDOWS:
-          1. Open the windows-receiver folder.
-          2. Double-click BTPrinterReceiver.exe to open the BT Printer window.
-          3. Click RUN RECEIVER. Status should change to Running.
-          4. Send a file from the paired Android phone.
-          5. Choose Yes in the print confirmation dialog to print, or No to save only.
-          6. Use OPEN RECEIVED FILES to view received files.
+          ANDROID
+          1. Install APK/BTPrinter.apk on your Android phone.
+          2. Pair the phone and Windows PC in Bluetooth settings.
+          3. Open BT Printer, select the paired PC, choose a supported file and tap Send to PC.
 
-          REQUIREMENTS:
-          - Phone and PC must be paired over Bluetooth.
-          - The PC Bluetooth adapter/driver must support Bluetooth Classic RFCOMM server mode.
-          - Install the Brother HL-B2100DB Windows printer driver separately, connect the printer by USB, and set it as the Windows default printer. This app does not install hardware drivers.
-          - SumatraPDF is needed for PDF printing.
-          - LibreOffice is needed for Office/OpenDocument and supported text document formats.
-          - Check the Windows print queue and printer; a submitted job does not guarantee paper output.
+          WINDOWS
+          1. Extract this entire folder to a writable location (for example Desktop).
+          2. Open Windows-Receiver and double-click BTPrinterReceiver.exe.
+          3. Click RUN RECEIVER once. Keep the app open.
+          4. Send a file from the mobile app. The PC saves it in Received Files and automatically submits it to the Windows default printer. No per-file confirmation is shown.
+          5. Use OPEN RECEIVED FILES and OPEN PRINT HISTORY in the receiver to retrieve saved files and history.
 
-          This package contains a debug APK and a Windows x64 graphical receiver app with a RUN button. Test with your own PC, phone,
-          Bluetooth adapter and printer. Do not close the receiver while transferring files.
+          PRINTER SETUP
+          Install the Brother HL-B2100DB Windows printer driver separately, connect the printer by USB, and set it as Windows default printer.
+          Install SumatraPDF for PDF printing and LibreOffice for Office/OpenDocument and supported text formats.
+          This package does not include proprietary Brother drivers or those third-party installers.
+
+          LIMITS / REAL-HARDWARE TEST
+          Bluetooth Classic RFCOMM server mode must be supported by the PC adapter and driver. Supported files are limited to the formats listed in the project README; maximum file size is 25 MB.
+          The receiver submits print jobs automatically. Check the Windows print queue and printer; software submission alone cannot guarantee paper output.
+          The receiver must be running before sending. Do not delete files in Received Files if you want to keep them.
           EOF
-      - name: Upload one combined package
+      - name: Upload single-folder project
         uses: actions/upload-artifact@v4
         with:
-          name: BT-Printer-Complete-Package
-          path: BT-Printer-Package/
+          name: BT-Printer-Project
+          path: BT-Printer-Project/
           if-no-files-found: error
