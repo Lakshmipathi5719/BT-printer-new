@@ -1,29 +1,44 @@
-# BT Printer
+# BT Printer Project
 
-Offline Bluetooth printing bridge for Android to Windows.
+Offline Android-to-Windows Bluetooth printing. The phone sends a supported file; the Windows receiver automatically saves it in the package's **Received Files** folder and submits it to the Windows default printer without asking for confirmation on the PC.
 
-## User workflow
+## One-folder package layout
+
+```
+BT-Printer-Project/
+├── APK/
+│   └── BTPrinter.apk
+├── Windows-Receiver/
+│   └── BTPrinterReceiver.exe
+├── Received Files/
+└── README-FIRST.txt
+```
+
+## Use
+
 1. Pair the Android phone and Windows PC in Bluetooth settings.
-2. Install the Brother HL-B2100DB Windows printer driver separately and connect the printer by USB.
-3. Set Brother HL-B2100DB as the Windows default printer.
-4. Open `BTPrinterReceiver.exe` on Windows.
-5. In the BT Printer window, click **RUN RECEIVER**. The status should show that it is waiting for a phone.
-6. In the Android app, choose a supported file and send it to the paired PC.
-7. Choose **Yes** in the Windows print confirmation dialog to print, or **No** to save the file only.
-8. Click **OPEN RECEIVED FILES** in the Windows app to view received files.
+2. Extract the full package to a writable location on Windows.
+3. Open `Windows-Receiver/BTPrinterReceiver.exe` and click **RUN RECEIVER** once. Keep it open.
+4. In the Android app, choose the paired PC, select a supported file, and tap **Send to PC**.
+5. The receiver saves the original file under `Received Files`, then automatically submits it to the Windows default printer.
+6. Use **OPEN RECEIVED FILES** or **OPEN PRINT HISTORY** in the receiver to retrieve files and view print status.
 
-No Internet, Wi-Fi, or router is required for Bluetooth transfer after installation. The PC Bluetooth adapter and driver must support Bluetooth Classic RFCOMM server mode.
+## Requirements
 
-## File formats
-PDF, common image formats, Office/OpenDocument formats, TXT, RTF, CSV, HTML and XML are supported by the app's current extension allowlist. PDF printing requires SumatraPDF. Office/OpenDocument and supported text formats require LibreOffice. Actual rendering depends on installed software and file content.
+- Windows 10/11 PC with a Bluetooth adapter/driver supporting Bluetooth Classic RFCOMM server mode. Pairing alone does not guarantee this capability.
+- Brother HL-B2100DB driver installed separately, USB-connected printer, and Brother set as Windows default printer.
+- SumatraPDF for PDF printing.
+- LibreOffice for supported Office/OpenDocument, HTML/XML and text document printing.
+- Android phone paired to the PC. No Wi-Fi, router or Internet is needed for Bluetooth transfer after the app/software is installed.
 
-## Important limitations
-- The app does not install the Brother printer driver. Install the official Windows driver separately, connect the printer, and set it as default.
-- Bluetooth pairing alone does not guarantee RFCOMM server support; this depends on the PC Bluetooth adapter and driver.
-- A successful transfer or Windows print submission does not prove that paper physically printed. Check the Windows print queue and printer.
-- This is a first test build. Validate it with the actual phone, Windows PC, Bluetooth adapter, Brother printer and supported document formats before relying on it.
+## Supported file types
 
-## Project layout
-- `android/` — Android application.
-- `windows-receiver/` — Windows graphical receiver application.
-- `.github/workflows/` — automated builds and combined package.
+PDF, JPG, JPEG, PNG, BMP, GIF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, RTF, CSV, ODT, ODS, ODP, HTML, HTM and XML. Maximum file size: 25 MB. Actual rendering depends on the installed document software and file contents.
+
+## Important
+
+- Every accepted incoming file is saved before print submission. If printing fails, the saved file remains available for manual printing.
+- Print history is stored in `Received Files/PrintHistory.csv`.
+- A successful print submission does not prove paper physically printed. Check the Windows print queue and printer.
+- The receiver must be started before the phone sends a file.
+- Validate the Bluetooth receiver mode and physical printer on the target PC; a CI build cannot test local hardware.
