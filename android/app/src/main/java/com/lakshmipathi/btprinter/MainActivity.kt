@@ -64,18 +64,27 @@ class MainActivity : Activity() {
 
     private fun requestBluetoothPermission() {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN), permissionRequest)
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), permissionRequest)
         } else loadDevices()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == permissionRequest && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) loadDevices()
-        else status.text = "Bluetooth permission is required."
+        if (requestCode == permissionRequest) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) loadDevices()
+            else status.text = "Nearby devices permission was not allowed. Open App info > Permissions > Nearby devices and allow it."
+        }
     }
 
     @Suppress("MissingPermission")
     private fun loadDevices() {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "Requesting Nearby devices permission…"
+            requestBluetoothPermission()
+            return
+        }
         try {
             val adapter = BluetoothAdapter.getDefaultAdapter()
             if (adapter == null) { status.text = "This phone has no Bluetooth adapter."; return }
