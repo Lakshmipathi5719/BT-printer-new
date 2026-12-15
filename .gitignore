@@ -1,0 +1,11 @@
+/.gradle/
+/.idea/
+/build/
+**/build/
+*.iml
+local.properties
+*.apk
+*.aab
+bin/
+obj/
+.vs/
