@@ -40,13 +40,16 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                    "application/pdf", "image/*", "text/plain", "text/csv", "text/rtf",
+                    "application/pdf", "image/*", "text/*", "text/csv", "text/rtf", "text/html", "application/xhtml+xml", "application/xml", "text/xml",
                     "application/rtf", "application/msword",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.ms-excel",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     "application/vnd.ms-powerpoint",
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.oasis.opendocument.text",
+                    "application/vnd.oasis.opendocument.spreadsheet",
+                    "application/vnd.oasis.opendocument.presentation"
                 ))
             }, pickFile)
         } }
