@@ -2,76 +2,225 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
+using System.Windows.Forms;
 using InTheHand.Net.Sockets;
 
 namespace BTPrinter.WindowsReceiver;
 
 internal static class Program
 {
-    private static readonly Guid SppUuid =
-        Guid.Parse("00001101-0000-1000-8000-00805F9B34FB");
-    private const int MaxFileBytes = 25 * 1024 * 1024;
-
-    private static int Main()
+    [STAThread]
+    private static void Main()
     {
-        Console.Title = "BT Printer - Windows Receiver";
-        Console.WriteLine("======================================");
-        Console.WriteLine("       BT PRINTER - PC RECEIVER");
-        Console.WriteLine("======================================");
-        Console.WriteLine("Bluetooth Classic (SPP) + print receiver");
-        Console.WriteLine("Received files are saved in Documents\\BTPrinter\\Received.");
-        Console.WriteLine("Press Ctrl+C to stop.\n");
+        ApplicationConfiguration.Initialize();
+        Application.Run(new ReceiverForm());
+    }
+}
 
-        using var listener = new BluetoothListener(SppUuid);
-        listener.ServiceName = "BT Printer";
+internal sealed class ReceiverForm : Form
+{
+    private static readonly Guid SppUuid = Guid.Parse("00001101-0000-1000-8000-00805F9B34FB");
+    private const int MaxFileBytes = 25 * 1024 * 1024;
+    private readonly Button runButton = new() { Text = "RUN RECEIVER", Width = 180, Height = 48 };
+    private readonly Button folderButton = new() { Text = "OPEN RECEIVED FILES", Width = 180, Height = 36 };
+    private readonly Label statusLabel = new() { Text = "Status: Stopped", AutoSize = true };
+    private readonly Label printerLabel = new() { Text = "Windows default printer: " + (new PrinterSettings().PrinterName), AutoSize = true };
+    private readonly TextBox logBox = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
+    private BluetoothListener? listener;
+    private volatile bool stopping;
+
+    public ReceiverForm()
+    {
+        Text = "BT Printer - Windows Receiver";
+        Width = 650;
+        Height = 470;
+        MinimumSize = new Size(560, 380);
+        StartPosition = FormStartPosition.CenterScreen;
+
+        var heading = new Label
+        {
+            Text = "BT PRINTER",
+            Font = new Font("Segoe UI", 20, FontStyle.Bold),
+            AutoSize = true,
+            Padding = new Padding(0, 0, 0, 8)
+        };
+        var subtitle = new Label
+        {
+            Text = "Bluetooth phone-to-PC file transfer and printing",
+            AutoSize = true
+        };
+        var top = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 150,
+            Padding = new Padding(18),
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false
+        };
+        top.Controls.Add(heading);
+        top.Controls.Add(subtitle);
+        top.Controls.Add(statusLabel);
+        top.Controls.Add(printerLabel);
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 65,
+            Padding = new Padding(18, 6, 18, 6)
+        };
+        buttons.Controls.Add(runButton);
+        buttons.Controls.Add(folderButton);
+        Controls.Add(logBox);
+        Controls.Add(buttons);
+        Controls.Add(top);
+
+        runButton.Click += (_, _) =>
+        {
+            if (listener is null) StartReceiver();
+            else StopReceiver();
+        };
+        folderButton.Click += (_, _) =>
+        {
+            string folder = ReceivedFolder();
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
+        };
+        FormClosing += (_, _) => StopReceiver();
+        Log("Ready. Pair your Android phone with this PC before starting.");
+        Log("The PC Bluetooth adapter must support Bluetooth Classic RFCOMM server mode.");
+    }
+
+    private void StartReceiver()
+    {
         try
         {
+            listener = new BluetoothListener(SppUuid) { ServiceName = "BT Printer" };
             listener.Start();
-            Console.WriteLine("Receiver started. Waiting for your paired phone...\n");
-
-            while (true)
-            {
-                using var client = listener.AcceptBluetoothClient();
-                Console.WriteLine("Phone connected. Receiving...");
-                try
-                {
-                    var savedPath = ReceiveOneFile(client);
-                    Console.WriteLine($"\nFILE RECEIVED: {savedPath}");
-                    AskAndPrint(savedPath);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"\nReceive/print error: {ex.Message}\n");
-                }
-            }
-        }
-        catch (PlatformNotSupportedException)
-        {
-            Console.WriteLine("This Windows Bluetooth stack does not support an RFCOMM server.");
-            Console.WriteLine("Check the Bluetooth adapter and its Windows driver.");
-            return 2;
+            stopping = false;
+            runButton.Text = "STOP RECEIVER";
+            statusLabel.Text = "Status: Running - waiting for phone";
+            Log("Receiver started. Keep this window open.");
+            _ = Task.Run(ReceiveLoop);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Receiver stopped: {ex.Message}");
-            return 1;
+            listener = null;
+            statusLabel.Text = "Status: Could not start";
+            Log("Start error: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "BT Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
+
+    private void StopReceiver()
+    {
+        stopping = true;
+        try { listener?.Stop(); } catch { }
+        listener = null;
+        if (!IsDisposed)
+        {
+            runButton.Text = "RUN RECEIVER";
+            statusLabel.Text = "Status: Stopped";
+        }
+        Log("Receiver stopped.");
+    }
+
+    private void ReceiveLoop()
+    {
+        while (!stopping)
+        {
+            BluetoothListener? active = listener;
+            if (active is null) break;
+            try
+            {
+                using var client = active.AcceptBluetoothClient();
+                Log("Phone connected. Receiving file...");
+                string savedPath = ReceiveOneFile(client);
+                Log("Received: " + savedPath);
+                bool print = AskToPrint(savedPath);
+                if (print)
+                {
+                    try
+                    {
+                        string ext = Path.GetExtension(savedPath).ToLowerInvariant();
+                        if (ext == ".pdf") PrintPdf(savedPath);
+                        else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
+                        else PrintOfficeOrText(savedPath);
+                        Log("Print command submitted. Check the Windows print queue and printer.");
+                        ShowInfo("Print command submitted to Windows. Check the printer queue and device.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("Printing failed: " + ex.Message);
+                        ShowError("Printing failed: " + ex.Message + Environment.NewLine + "The received file is saved and can be printed manually.");
+                    }
+                }
+                else Log("File saved. Printing was skipped.");
+                SetStatus("Status: Running - waiting for phone");
+            }
+            catch (Exception ex)
+            {
+                if (!stopping)
+                {
+                    Log("Receiver error: " + ex.Message);
+                    SetStatus("Status: Running - check log");
+                }
+            }
+        }
+    }
+
+    private bool AskToPrint(string path)
+    {
+        bool answer = false;
+        if (IsDisposed || !IsHandleCreated) return false;
+        Invoke((Action)(() =>
+        {
+            var result = MessageBox.Show(this,
+                "File received successfully:" + Environment.NewLine + Path.GetFileName(path) +
+                Environment.NewLine + Environment.NewLine + "Print using the Windows default printer?",
+                "BT Printer - Print confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            answer = result == DialogResult.Yes;
+        }));
+        return answer;
+    }
+
+    private void Log(string message)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        if (InvokeRequired) { BeginInvoke((Action)(() => Log(message))); return; }
+        logBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+    }
+
+    private void SetStatus(string value)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        if (InvokeRequired) { BeginInvoke((Action)(() => SetStatus(value))); return; }
+        statusLabel.Text = value;
+    }
+
+    private void ShowInfo(string message)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        Invoke((Action)(() => MessageBox.Show(this, message, "BT Printer", MessageBoxButtons.OK, MessageBoxIcon.Information)));
+    }
+
+    private void ShowError(string message)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        Invoke((Action)(() => MessageBox.Show(this, message, "BT Printer", MessageBoxButtons.OK, MessageBoxIcon.Error)));
+    }
+
+    private static string ReceivedFolder() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BTPrinter", "Received");
 
     private static string ReceiveOneFile(BluetoothClient client)
     {
         using var stream = client.GetStream();
         Span<byte> header = stackalloc byte[4];
         ReadExactly(stream, header);
-
         int length = BinaryPrimitives.ReadInt32BigEndian(header);
-        if (length <= 0 || length > MaxFileBytes)
-            throw new InvalidDataException("Invalid file size. Maximum supported size is 25 MB.");
-
-        int nameHi = stream.ReadByte();
-        int nameLo = stream.ReadByte();
-        if (nameHi < 0 || nameLo < 0) throw new EndOfStreamException("Missing file name.");
-        int nameLength = nameHi * 256 + nameLo;
+        if (length <= 0 || length > MaxFileBytes) throw new InvalidDataException("Invalid file size. Maximum supported size is 25 MB.");
+        int hi = stream.ReadByte(), lo = stream.ReadByte();
+        if (hi < 0 || lo < 0) throw new EndOfStreamException("Missing file name.");
+        int nameLength = hi * 256 + lo;
         if (nameLength <= 0 || nameLength > 255) throw new InvalidDataException("Invalid file name.");
         byte[] nameBuffer = new byte[nameLength];
         ReadExactly(stream, nameBuffer);
@@ -81,15 +230,10 @@ internal static class Program
         if (!allowed.Contains(extension)) throw new InvalidDataException("Unsupported file type.");
         byte[] firstBytes = new byte[Math.Min(length, 8)];
         ReadExactly(stream, firstBytes);
-        string folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "BTPrinter", "Received");
+        string folder = ReceivedFolder();
         Directory.CreateDirectory(folder);
-
-        string fileName = $"Received_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{extension}";
-        string destination = Path.Combine(folder, fileName);
+        string destination = Path.Combine(folder, $"Received_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{extension}");
         string temporary = destination + ".part";
-
         try
         {
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -108,141 +252,63 @@ internal static class Program
         }
     }
 
-    private static void AskAndPrint(string path)
-    {
-        Console.Write("Print this file on the Windows default printer now? (Y/N): ");
-        string? answer = Console.ReadLine();
-        if (!string.Equals(answer?.Trim(), "Y", StringComparison.OrdinalIgnoreCase))
-        {
-            Console.WriteLine("Saved only. You can print it later from the Received folder.\n");
-            return;
-        }
-
-        try
-        {
-            string ext = Path.GetExtension(path).ToLowerInvariant();
-            if (ext == ".pdf") PrintPdf(path);
-            else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(path);
-            else PrintOfficeOrText(path);
-
-            Console.WriteLine("Print command submitted to Windows. Check the printer queue and device for the final result.\n");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Printing failed: {ex.Message}");
-            Console.WriteLine("The received file is still saved and can be printed manually.\n");
-        }
-    }
-
     private static void PrintPdf(string path)
     {
-        string? sumatra = FindSumatraPdf();
-        if (sumatra is null)
-            throw new FileNotFoundException(
-                "SumatraPDF was not found. Install SumatraPDF once, then restart this receiver.");
-
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = sumatra,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            }
-        };
-        process.StartInfo.ArgumentList.Add("-print-to-default");
-        process.StartInfo.ArgumentList.Add("-silent");
-        process.StartInfo.ArgumentList.Add("-print-settings");
-        process.StartInfo.ArgumentList.Add("fit");
-        process.StartInfo.ArgumentList.Add(path);
-
-        if (!process.Start())
-            throw new InvalidOperationException("Could not start the PDF print component.");
-
-        if (!process.WaitForExit(60000))
-        {
-            try { process.Kill(true); } catch { }
-            throw new TimeoutException("PDF print command timed out after 60 seconds.");
-        }
-
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"PDF print component returned error code {process.ExitCode}.");
+        string? exe = FindSumatraPdf();
+        if (exe is null) throw new FileNotFoundException("SumatraPDF is not installed. Install it once to print PDF files.");
+        using var process = new Process { StartInfo = new ProcessStartInfo { FileName = exe, UseShellExecute = false, CreateNoWindow = true } };
+        foreach (string arg in new[] { "-print-to-default", "-silent", "-print-settings", "fit", path }) process.StartInfo.ArgumentList.Add(arg);
+        if (!process.Start()) throw new InvalidOperationException("Could not start PDF printing.");
+        if (!process.WaitForExit(60000)) { try { process.Kill(true); } catch { } throw new TimeoutException("PDF print timed out."); }
+        if (process.ExitCode != 0) throw new InvalidOperationException($"PDF print component returned error code {process.ExitCode}.");
     }
 
     private static void PrintOfficeOrText(string path)
     {
         string? office = FindLibreOffice();
-        if (office is null)
-            throw new FileNotFoundException("Install LibreOffice once to print Word, Excel, PowerPoint, TXT, RTF and CSV files.");
-
-        string outputFolder = Path.Combine(Path.GetTempPath(), "BTPrinter", "Converted");
-        Directory.CreateDirectory(outputFolder);
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo { FileName = office, UseShellExecute = false, CreateNoWindow = true }
-        };
-        process.StartInfo.ArgumentList.Add("--headless");
-        process.StartInfo.ArgumentList.Add("--convert-to");
-        process.StartInfo.ArgumentList.Add("pdf");
-        process.StartInfo.ArgumentList.Add("--outdir");
-        process.StartInfo.ArgumentList.Add(outputFolder);
-        process.StartInfo.ArgumentList.Add(path);
+        if (office is null) throw new FileNotFoundException("Install LibreOffice once to print Office, OpenDocument, HTML, XML and text files.");
+        string output = Path.Combine(Path.GetTempPath(), "BTPrinter", "Converted");
+        Directory.CreateDirectory(output);
+        using var process = new Process { StartInfo = new ProcessStartInfo { FileName = office, UseShellExecute = false, CreateNoWindow = true } };
+        foreach (string arg in new[] { "--headless", "--convert-to", "pdf", "--outdir", output, path }) process.StartInfo.ArgumentList.Add(arg);
         if (!process.Start()) throw new InvalidOperationException("Could not start LibreOffice.");
-        if (!process.WaitForExit(90000))
-        {
-            try { process.Kill(true); } catch { }
-            throw new TimeoutException("Document conversion timed out.");
-        }
+        if (!process.WaitForExit(90000)) { try { process.Kill(true); } catch { } throw new TimeoutException("Document conversion timed out."); }
         if (process.ExitCode != 0) throw new InvalidOperationException("LibreOffice could not convert this file.");
-        string converted = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(path) + ".pdf");
-        if (!File.Exists(converted)) throw new FileNotFoundException("Converted PDF was not created.");
-        PrintPdf(converted);
-    }
-
-    private static string? FindLibreOffice()
-    {
-        string[] candidates =
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LibreOffice", "program", "soffice.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "LibreOffice", "program", "soffice.exe")
-        };
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
-    private static string? FindSumatraPdf()
-    {
-        var candidates = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SumatraPDF", "SumatraPDF.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SumatraPDF", "SumatraPDF.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "SumatraPDF", "SumatraPDF.exe")
-        };
-        return candidates.FirstOrDefault(File.Exists);
+        string pdf = Path.Combine(output, Path.GetFileNameWithoutExtension(path) + ".pdf");
+        if (!File.Exists(pdf)) throw new FileNotFoundException("Converted PDF was not created.");
+        PrintPdf(pdf);
     }
 
     private static void PrintImage(string path)
     {
         using Image image = Image.FromFile(path);
         using var document = new PrintDocument();
-        if (!document.PrinterSettings.IsValid)
-            throw new InvalidOperationException("Windows has no valid default printer. Set Brother HL-B2100DB as the default printer.");
-
+        if (!document.PrinterSettings.IsValid) throw new InvalidOperationException("No valid Windows default printer. Set Brother HL-B2100DB as default.");
         document.DocumentName = Path.GetFileName(path);
         document.PrintPage += (_, e) =>
         {
             if (e.Graphics is null) throw new InvalidOperationException("Printer graphics are unavailable.");
-
-            Rectangle bounds = e.MarginBounds;
-            float scale = Math.Min((float)bounds.Width / image.Width, (float)bounds.Height / image.Height);
-            int width = (int)(image.Width * scale);
-            int height = (int)(image.Height * scale);
-            int x = bounds.Left + (bounds.Width - width) / 2;
-            int y = bounds.Top + (bounds.Height - height) / 2;
-            e.Graphics.DrawImage(image, new Rectangle(x, y, width, height));
+            Rectangle b = e.MarginBounds;
+            float scale = Math.Min((float)b.Width / image.Width, (float)b.Height / image.Height);
+            int w = (int)(image.Width * scale), h = (int)(image.Height * scale);
+            e.Graphics.DrawImage(image, new Rectangle(b.Left + (b.Width - w) / 2, b.Top + (b.Height - h) / 2, w, h));
             e.HasMorePages = false;
         };
         document.Print();
     }
+
+    private static string? FindLibreOffice() => new[]
+    {
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LibreOffice", "program", "soffice.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "LibreOffice", "program", "soffice.exe")
+    }.FirstOrDefault(File.Exists);
+
+    private static string? FindSumatraPdf() => new[]
+    {
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SumatraPDF", "SumatraPDF.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SumatraPDF", "SumatraPDF.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "SumatraPDF", "SumatraPDF.exe")
+    }.FirstOrDefault(File.Exists);
 
     private static void ReadExactly(Stream stream, Span<byte> buffer)
     {
@@ -250,7 +316,7 @@ internal static class Program
         while (offset < buffer.Length)
         {
             int read = stream.Read(buffer[offset..]);
-            if (read == 0) throw new EndOfStreamException("Bluetooth connection ended before the file was complete.");
+            if (read == 0) throw new EndOfStreamException("Bluetooth connection ended before file completed.");
             offset += read;
         }
     }
@@ -261,7 +327,7 @@ internal static class Program
         while (remaining > 0)
         {
             int read = input.Read(buffer, 0, Math.Min(buffer.Length, remaining));
-            if (read == 0) throw new EndOfStreamException("Bluetooth connection ended before the file was complete.");
+            if (read == 0) throw new EndOfStreamException("Bluetooth connection ended before file completed.");
             output.Write(buffer, 0, read);
             remaining -= read;
         }
