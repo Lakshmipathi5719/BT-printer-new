@@ -22,7 +22,7 @@ internal sealed class ReceiverForm : Form
     private static readonly Guid SppUuid = Guid.Parse("00001101-0000-1000-8000-00805F9B34FB");
     private const int MaxFileBytes = 25 * 1024 * 1024;
     private readonly Button runButton = new() { Text = "RUN RECEIVER", Width = 180, Height = 48 };
-    private readonly Button folderButton = new() { Text = "OPEN SAVED FILES", Width = 180, Height = 36 };
+    private readonly Button folderButton = new() { Text = "OPEN RECEIVED FILES", Width = 180, Height = 36 };
     private readonly Label statusLabel = new() { Text = "Status: Stopped", AutoSize = true };
     private readonly Label printerLabel = new() { Text = "Windows default printer: " + (new PrinterSettings().PrinterName), AutoSize = true };
     private readonly TextBox logBox = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
@@ -146,27 +146,20 @@ internal sealed class ReceiverForm : Form
                 string savedPath = ReceiveOneFile(client);
                 Log("Received and saved: " + savedPath);
                 AppendHistory(savedPath, "RECEIVED - SAVED");
-                bool print = AskToPrint(savedPath);
-                if (print)
+                try
                 {
-                    try
-                    {
-                        string ext = Path.GetExtension(savedPath).ToLowerInvariant();
-                        if (ext == ".pdf") PrintPdf(savedPath);
-                        else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
-                        else PrintOfficeOrText(savedPath);
-                        Log("Print command submitted. Check the Windows print queue and printer.");
-                        AppendHistory(savedPath, "PRINT SUBMITTED");
-                        ShowInfo("Print command submitted to Windows. Check the printer queue and device.");
-                    }
-                    catch (Exception ex)
-                    {
-                        Log("Printing failed: " + ex.Message);
-                        AppendHistory(savedPath, "PRINT FAILED: " + ex.Message);
-                        ShowError("Printing failed: " + ex.Message + Environment.NewLine + "The received file is saved and can be printed manually.");
-                    }
+                    string ext = Path.GetExtension(savedPath).ToLowerInvariant();
+                    if (ext == ".pdf") PrintPdf(savedPath);
+                    else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
+                    else PrintOfficeOrText(savedPath);
+                    Log("AUTO PRINT: job submitted. Check Windows print queue and printer.");
+                    AppendHistory(savedPath, "AUTO PRINT - SUBMITTED");
                 }
-                else { Log("File saved. Printing was skipped."); AppendHistory(savedPath, "SAVED - PRINT SKIPPED"); }
+                catch (Exception ex)
+                {
+                    Log("AUTO PRINT FAILED: " + ex.Message + " | File remains saved.");
+                    AppendHistory(savedPath, "AUTO PRINT FAILED: " + ex.Message);
+                }
                 SetStatus("Status: Running - waiting for phone");
             }
             catch (Exception ex)
@@ -178,21 +171,6 @@ internal sealed class ReceiverForm : Form
                 }
             }
         }
-    }
-
-    private bool AskToPrint(string path)
-    {
-        bool answer = false;
-        if (IsDisposed || !IsHandleCreated) return false;
-        Invoke((Action)(() =>
-        {
-            var result = MessageBox.Show(this,
-                "File received successfully:" + Environment.NewLine + Path.GetFileName(path) +
-                Environment.NewLine + Environment.NewLine + "Print using the Windows default printer?",
-                "BT Printer - Print confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            answer = result == DialogResult.Yes;
-        }));
-        return answer;
     }
 
     private void Log(string message)
@@ -221,8 +199,14 @@ internal sealed class ReceiverForm : Form
         Invoke((Action)(() => MessageBox.Show(this, message, "BT Printer", MessageBoxButtons.OK, MessageBoxIcon.Error)));
     }
 
-    private static string ReceivedFolder() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BTPrinter", "Received");
+    // Packaged layout: Windows-Receiver\\BTPrinterReceiver.exe -> package root\\Received Files
+    private static string ReceivedFolder()
+    {
+        string receiverDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        DirectoryInfo? packageRoot = Directory.GetParent(receiverDirectory);
+        string root = packageRoot?.FullName ?? receiverDirectory;
+        return Path.Combine(root, "Received Files");
+    }
 
     private static string HistoryFile() => Path.Combine(ReceivedFolder(), "PrintHistory.csv");
 
