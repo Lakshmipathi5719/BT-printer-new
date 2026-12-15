@@ -1,4 +1,7 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Printing;
 using InTheHand.Net.Sockets;
 
 namespace BTPrinter.WindowsReceiver;
@@ -15,9 +18,8 @@ internal static class Program
         Console.WriteLine("======================================");
         Console.WriteLine("       BT PRINTER - PC RECEIVER");
         Console.WriteLine("======================================");
-        Console.WriteLine("Bluetooth Classic (SPP) receiver");
-        Console.WriteLine("Waiting for a file from your paired phone...");
-        Console.WriteLine("Keep this window open while sending.");
+        Console.WriteLine("Bluetooth Classic (SPP) + print receiver");
+        Console.WriteLine("Received files are saved in Documents\\BTPrinter\\Received.");
         Console.WriteLine("Press Ctrl+C to stop.\n");
 
         using var listener = new BluetoothListener(SppUuid);
@@ -25,7 +27,7 @@ internal static class Program
         try
         {
             listener.Start();
-            Console.WriteLine("Receiver started. Send a PDF or image from the Android app.\n");
+            Console.WriteLine("Receiver started. Waiting for your paired phone...\n");
 
             while (true)
             {
@@ -34,14 +36,12 @@ internal static class Program
                 try
                 {
                     var savedPath = ReceiveOneFile(client);
-                    Console.WriteLine($"\nSUCCESS: File received.");
-                    Console.WriteLine($"Saved to: {savedPath}");
-                    Console.WriteLine("Open the file and choose Print from its application.");
-                    Console.WriteLine("The receiver does not claim that paper has printed.\n");
+                    Console.WriteLine($"\nFILE RECEIVED: {savedPath}");
+                    AskAndPrint(savedPath);
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"\nReceive failed: {ex.Message}\n");
+                    Console.WriteLine($"\nReceive/print error: {ex.Message}\n");
                 }
             }
         }
@@ -117,6 +117,102 @@ internal static class Program
             return ".png";
 
         throw new InvalidDataException("Unsupported file. Send a PDF, JPG, or PNG file.");
+    }
+
+    private static void AskAndPrint(string path)
+    {
+        Console.Write("Print this file on the Windows default printer now? (Y/N): ");
+        string? answer = Console.ReadLine();
+        if (!string.Equals(answer?.Trim(), "Y", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Saved only. You can print it later from the Received folder.\n");
+            return;
+        }
+
+        try
+        {
+            if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                PrintPdf(path);
+            else
+                PrintImage(path);
+
+            Console.WriteLine("Print command submitted to Windows. Check the printer queue and device for the final result.\n");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Printing failed: {ex.Message}");
+            Console.WriteLine("The received file is still saved and can be printed manually.\n");
+        }
+    }
+
+    private static void PrintPdf(string path)
+    {
+        string? sumatra = FindSumatraPdf();
+        if (sumatra is null)
+            throw new FileNotFoundException(
+                "SumatraPDF was not found. Install SumatraPDF once, then restart this receiver.");
+
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = sumatra,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+        process.StartInfo.ArgumentList.Add("-print-to-default");
+        process.StartInfo.ArgumentList.Add("-silent");
+        process.StartInfo.ArgumentList.Add("-print-settings");
+        process.StartInfo.ArgumentList.Add("fit");
+        process.StartInfo.ArgumentList.Add(path);
+
+        if (!process.Start())
+            throw new InvalidOperationException("Could not start the PDF print component.");
+
+        if (!process.WaitForExit(60000))
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("PDF print command timed out after 60 seconds.");
+        }
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"PDF print component returned error code {process.ExitCode}.");
+    }
+
+    private static string? FindSumatraPdf()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SumatraPDF", "SumatraPDF.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SumatraPDF", "SumatraPDF.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "SumatraPDF", "SumatraPDF.exe")
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static void PrintImage(string path)
+    {
+        using Image image = Image.FromFile(path);
+        using var document = new PrintDocument();
+        if (!document.PrinterSettings.IsValid)
+            throw new InvalidOperationException("Windows has no valid default printer. Set Brother HL-B2100DB as the default printer.");
+
+        document.DocumentName = Path.GetFileName(path);
+        document.PrintPage += (_, e) =>
+        {
+            if (e.Graphics is null) throw new InvalidOperationException("Printer graphics are unavailable.");
+
+            Rectangle bounds = e.MarginBounds;
+            float scale = Math.Min((float)bounds.Width / image.Width, (float)bounds.Height / image.Height);
+            int width = (int)(image.Width * scale);
+            int height = (int)(image.Height * scale);
+            int x = bounds.Left + (bounds.Width - width) / 2;
+            int y = bounds.Top + (bounds.Height - height) / 2;
+            e.Graphics.DrawImage(image, new Rectangle(x, y, width, height));
+            e.HasMorePages = false;
+        };
+        document.Print();
     }
 
     private static void ReadExactly(Stream stream, Span<byte> buffer)
