@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.widget.*
@@ -30,15 +31,23 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 48, 32, 32) }
         layout.addView(TextView(this).apply { text = "BT Printer"; textSize = 26f })
-        layout.addView(TextView(this).apply { text = "Offline Bluetooth PDF / image transfer"; textSize = 15f })
+        layout.addView(TextView(this).apply { text = "Offline Bluetooth document and image transfer"; textSize = 15f })
         deviceSpinner = Spinner(this)
         layout.addView(deviceSpinner)
         val refresh = Button(this).apply { text = "Refresh paired devices"; setOnClickListener { loadDevices() } }
         layout.addView(refresh)
-        val choose = Button(this).apply { text = "Choose PDF or image"; setOnClickListener {
+        val choose = Button(this).apply { text = "Choose file (PDF, Office, text, image)"; setOnClickListener {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "image/jpeg", "image/png"))
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                    "application/pdf", "image/*", "text/plain", "text/csv", "text/rtf",
+                    "application/rtf", "application/msword",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-powerpoint",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                ))
             }, pickFile)
         } }
         layout.addView(choose)
@@ -84,6 +93,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun getDisplayName(uri: Uri): String {
+        var name = "shared_file"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index) ?: name
+            }
+        }
+        return name
+    }
+
     @Suppress("MissingPermission")
     private fun sendFile() {
         val uri = selectedFile ?: return
@@ -99,8 +119,13 @@ class MainActivity : Activity() {
                 input.use { stream ->
                     val bytes = stream.readBytes()
                     require(bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024) { "File must be between 1 byte and 25 MB." }
+                    val fileName = getDisplayName(uri)
+                    val nameBytes = fileName.toByteArray(Charsets.UTF_8)
+                    require(nameBytes.isNotEmpty() && nameBytes.size <= 255) { "Invalid file name." }
                     val output = DataOutputStream(BufferedOutputStream(socket.outputStream))
                     output.writeInt(bytes.size)
+                    output.writeShort(nameBytes.size)
+                    output.write(nameBytes)
                     output.write(bytes)
                     output.flush()
                 }
