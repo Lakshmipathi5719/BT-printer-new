@@ -7,13 +7,14 @@ The Windows receiver listens for Bluetooth Classic RFCOMM/SPP using the same sta
 ## Current features
 
 - Starts an RFCOMM/SPP service on the Windows PC.
-- Receives the Android app's 4-byte big-endian length header and file bytes.
-- Accepts PDF, JPG, and PNG files up to 25 MiB.
+- Receives a 4-byte file length, UTF-8 filename metadata, and the original file bytes.
+- Accepts PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, RTF and CSV files up to 25 MiB.
 - Checks file signatures before saving.
 - Saves files in **Documents\\BTPrinter\\Received**.
 - Asks before printing each received file (type **Y** to print).
 - Sends PDFs to the Windows default printer using SumatraPDF command-line printing.
-- Sends JPG/PNG images to the Windows default printer using Windows printing APIs.
+- Sends JPG/JPEG/PNG/BMP/GIF images to the Windows default printer using Windows printing APIs.
+- Converts Office and text documents to PDF with LibreOffice, then prints the PDF.
 - Fits images/PDF pages to the printable page area.
 
 ## Requirements
@@ -22,7 +23,7 @@ The Windows receiver listens for Bluetooth Classic RFCOMM/SPP using the same sta
 - Bluetooth adapter and Windows driver that support Bluetooth Classic RFCOMM server mode.
 - Phone paired with the PC.
 - .NET 8 SDK to build from source (or use the packaged release when available).
-- **SumatraPDF installed once** for PDF printing. The receiver checks common installation folders. JPG/PNG printing uses Windows printing APIs and does not need SumatraPDF.
+- **SumatraPDF installed once** for PDF printing. **LibreOffice installed once** for DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, RTF and CSV printing. The receiver checks common installation folders. JPG/PNG printing uses Windows printing APIs and does not need SumatraPDF.
 - Set **Brother HL-B2100DB** as the Windows default printer before printing.
 
 Pairing alone does not guarantee that the Bluetooth driver can host an RFCOMM service. Some adapters/drivers may not support server mode.
@@ -37,7 +38,7 @@ dotnet build -c Release
 dotnet run -c Release
 ```
 
-Keep the receiver window open. In the Android app, select the paired PC, choose a PDF/JPG/PNG file, and tap **Send to PC**. After the file is received, type **Y** in the receiver window to send it to the default printer, or any other key/Enter to save without printing.
+Keep the receiver window open. In the Android app, select the paired PC, choose one of the supported file formats, and tap **Send to PC**. After the file is received, type **Y** in the receiver window to send it to the default printer, or any other key/Enter to save without printing.
 
 Received files are saved under:
 
