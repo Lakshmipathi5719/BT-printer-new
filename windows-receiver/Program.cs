@@ -77,7 +77,7 @@ internal static class Program
         ReadExactly(stream, nameBuffer);
         string originalName = System.Text.Encoding.UTF8.GetString(nameBuffer);
         string extension = Path.GetExtension(originalName).ToLowerInvariant();
-        string[] allowed = { ".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".rtf", ".csv" };
+        string[] allowed = { ".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".rtf", ".csv", ".odt", ".ods", ".odp", ".html", ".htm", ".xml" };
         if (!allowed.Contains(extension)) throw new InvalidDataException("Unsupported file type.");
         byte[] firstBytes = new byte[Math.Min(length, 8)];
         ReadExactly(stream, firstBytes);
