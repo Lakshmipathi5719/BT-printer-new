@@ -22,7 +22,7 @@ internal sealed class ReceiverForm : Form
     private static readonly Guid SppUuid = Guid.Parse("00001101-0000-1000-8000-00805F9B34FB");
     private const int MaxFileBytes = 25 * 1024 * 1024;
     private readonly Button runButton = new() { Text = "RUN RECEIVER", Width = 180, Height = 48 };
-    private readonly Button folderButton = new() { Text = "OPEN RECEIVED FILES", Width = 180, Height = 36 };
+    private readonly Button folderButton = new() { Text = "OPEN SAVED FILES", Width = 180, Height = 36 };
     private readonly Label statusLabel = new() { Text = "Status: Stopped", AutoSize = true };
     private readonly Label printerLabel = new() { Text = "Windows default printer: " + (new PrinterSettings().PrinterName), AutoSize = true };
     private readonly TextBox logBox = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
@@ -69,6 +69,16 @@ internal sealed class ReceiverForm : Form
         };
         buttons.Controls.Add(runButton);
         buttons.Controls.Add(folderButton);
+        var historyButton = new Button { Text = "OPEN PRINT HISTORY", Width = 180, Height = 36 };
+        buttons.Controls.Add(historyButton);
+        historyButton.Click += (_, _) =>
+        {
+            string folder = ReceivedFolder();
+            Directory.CreateDirectory(folder);
+            string history = HistoryFile();
+            if (!File.Exists(history)) File.WriteAllText(history, "Timestamp,FilePath,Event" + Environment.NewLine);
+            Process.Start(new ProcessStartInfo(history) { UseShellExecute = true });
+        };
         Controls.Add(logBox);
         Controls.Add(buttons);
         Controls.Add(top);
@@ -134,7 +144,8 @@ internal sealed class ReceiverForm : Form
                 using var client = active.AcceptBluetoothClient();
                 Log("Phone connected. Receiving file...");
                 string savedPath = ReceiveOneFile(client);
-                Log("Received: " + savedPath);
+                Log("Received and saved: " + savedPath);
+                AppendHistory(savedPath, "RECEIVED - SAVED");
                 bool print = AskToPrint(savedPath);
                 if (print)
                 {
@@ -145,15 +156,17 @@ internal sealed class ReceiverForm : Form
                         else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
                         else PrintOfficeOrText(savedPath);
                         Log("Print command submitted. Check the Windows print queue and printer.");
+                        AppendHistory(savedPath, "PRINT SUBMITTED");
                         ShowInfo("Print command submitted to Windows. Check the printer queue and device.");
                     }
                     catch (Exception ex)
                     {
                         Log("Printing failed: " + ex.Message);
+                        AppendHistory(savedPath, "PRINT FAILED: " + ex.Message);
                         ShowError("Printing failed: " + ex.Message + Environment.NewLine + "The received file is saved and can be printed manually.");
                     }
                 }
-                else Log("File saved. Printing was skipped.");
+                else { Log("File saved. Printing was skipped."); AppendHistory(savedPath, "SAVED - PRINT SKIPPED"); }
                 SetStatus("Status: Running - waiting for phone");
             }
             catch (Exception ex)
@@ -210,6 +223,21 @@ internal sealed class ReceiverForm : Form
 
     private static string ReceivedFolder() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BTPrinter", "Received");
+
+    private static string HistoryFile() => Path.Combine(ReceivedFolder(), "PrintHistory.csv");
+
+    private static void AppendHistory(string path, string eventName)
+    {
+        string folder = ReceivedFolder();
+        Directory.CreateDirectory(folder);
+        string csv = HistoryFile();
+        if (!File.Exists(csv)) File.WriteAllText(csv, "Timestamp,FilePath,Event" + Environment.NewLine);
+        static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+        string line = Quote(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")) + "," +
+                      Quote(path) + "," + Quote(eventName) + Environment.NewLine;
+        lock (typeof(Program)) File.AppendAllText(csv, line);
+    }
+
 
     private static string ReceiveOneFile(BluetoothClient client)
     {
