@@ -68,7 +68,19 @@ internal static class Program
         if (length <= 0 || length > MaxFileBytes)
             throw new InvalidDataException("Invalid file size. Maximum supported size is 25 MB.");
 
-        string extension = ReadAndIdentifyFile(stream, length, out byte[] firstBytes);
+        int nameHi = stream.ReadByte();
+        int nameLo = stream.ReadByte();
+        if (nameHi < 0 || nameLo < 0) throw new EndOfStreamException("Missing file name.");
+        int nameLength = nameHi * 256 + nameLo;
+        if (nameLength <= 0 || nameLength > 255) throw new InvalidDataException("Invalid file name.");
+        byte[] nameBuffer = new byte[nameLength];
+        ReadExactly(stream, nameBuffer);
+        string originalName = System.Text.Encoding.UTF8.GetString(nameBuffer);
+        string extension = Path.GetExtension(originalName).ToLowerInvariant();
+        string[] allowed = { ".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".rtf", ".csv" };
+        if (!allowed.Contains(extension)) throw new InvalidDataException("Unsupported file type.");
+        byte[] firstBytes = new byte[Math.Min(length, 8)];
+        ReadExactly(stream, firstBytes);
         string folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "BTPrinter", "Received");
@@ -96,29 +108,6 @@ internal static class Program
         }
     }
 
-    private static string ReadAndIdentifyFile(Stream stream, int length, out byte[] firstBytes)
-    {
-        int prefixLength = Math.Min(length, 8);
-        firstBytes = new byte[prefixLength];
-        ReadExactly(stream, firstBytes);
-
-        if (firstBytes.Length >= 5 &&
-            firstBytes[0] == (byte)'%' && firstBytes[1] == (byte)'P' &&
-            firstBytes[2] == (byte)'D' && firstBytes[3] == (byte)'F' &&
-            firstBytes[4] == (byte)'-')
-            return ".pdf";
-
-        if (firstBytes.Length >= 3 &&
-            firstBytes[0] == 0xFF && firstBytes[1] == 0xD8 && firstBytes[2] == 0xFF)
-            return ".jpg";
-
-        byte[] png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-        if (firstBytes.Length == 8 && firstBytes.SequenceEqual(png))
-            return ".png";
-
-        throw new InvalidDataException("Unsupported file. Send a PDF, JPG, or PNG file.");
-    }
-
     private static void AskAndPrint(string path)
     {
         Console.Write("Print this file on the Windows default printer now? (Y/N): ");
@@ -131,10 +120,10 @@ internal static class Program
 
         try
         {
-            if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                PrintPdf(path);
-            else
-                PrintImage(path);
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext == ".pdf") PrintPdf(path);
+            else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(path);
+            else PrintOfficeOrText(path);
 
             Console.WriteLine("Print command submitted to Windows. Check the printer queue and device for the final result.\n");
         }
@@ -178,6 +167,46 @@ internal static class Program
 
         if (process.ExitCode != 0)
             throw new InvalidOperationException($"PDF print component returned error code {process.ExitCode}.");
+    }
+
+    private static void PrintOfficeOrText(string path)
+    {
+        string? office = FindLibreOffice();
+        if (office is null)
+            throw new FileNotFoundException("Install LibreOffice once to print Word, Excel, PowerPoint, TXT, RTF and CSV files.");
+
+        string outputFolder = Path.Combine(Path.GetTempPath(), "BTPrinter", "Converted");
+        Directory.CreateDirectory(outputFolder);
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo { FileName = office, UseShellExecute = false, CreateNoWindow = true }
+        };
+        process.StartInfo.ArgumentList.Add("--headless");
+        process.StartInfo.ArgumentList.Add("--convert-to");
+        process.StartInfo.ArgumentList.Add("pdf");
+        process.StartInfo.ArgumentList.Add("--outdir");
+        process.StartInfo.ArgumentList.Add(outputFolder);
+        process.StartInfo.ArgumentList.Add(path);
+        if (!process.Start()) throw new InvalidOperationException("Could not start LibreOffice.");
+        if (!process.WaitForExit(90000))
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("Document conversion timed out.");
+        }
+        if (process.ExitCode != 0) throw new InvalidOperationException("LibreOffice could not convert this file.");
+        string converted = Path.Combine(outputFolder, Path.GetFileNameWithoutExtension(path) + ".pdf");
+        if (!File.Exists(converted)) throw new FileNotFoundException("Converted PDF was not created.");
+        PrintPdf(converted);
+    }
+
+    private static string? FindLibreOffice()
+    {
+        string[] candidates =
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LibreOffice", "program", "soffice.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "LibreOffice", "program", "soffice.exe")
+        };
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     private static string? FindSumatraPdf()
