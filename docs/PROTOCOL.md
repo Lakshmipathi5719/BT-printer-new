@@ -9,6 +9,6 @@ Frame:
 - Exactly the declared number of original file payload bytes.
 - Current Android app limit: 25 MiB.
 
-Supported extensions: PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, RTF and CSV.
+Supported extensions: PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS/ODP, HTML, XML, TXT, RTF and CSV.
 
 Use only with a trusted paired PC. A future version should add a checksum, receiver acknowledgement and resumable transfers.
