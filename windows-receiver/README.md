@@ -8,7 +8,7 @@ The Windows receiver listens for Bluetooth Classic RFCOMM/SPP using the same sta
 
 - Starts an RFCOMM/SPP service on the Windows PC.
 - Receives a 4-byte file length, UTF-8 filename metadata, and the original file bytes.
-- Accepts PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, RTF and CSV files up to 25 MiB.
+- Accepts PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS/ODP, HTML, XML, TXT, RTF and CSV files up to 25 MiB.
 - Checks file signatures before saving.
 - Saves files in **Documents\\BTPrinter\\Received**.
 - Asks before printing each received file (type **Y** to print).
@@ -23,7 +23,7 @@ The Windows receiver listens for Bluetooth Classic RFCOMM/SPP using the same sta
 - Bluetooth adapter and Windows driver that support Bluetooth Classic RFCOMM server mode.
 - Phone paired with the PC.
 - .NET 8 SDK to build from source (or use the packaged release when available).
-- **SumatraPDF installed once** for PDF printing. **LibreOffice installed once** for DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT, RTF and CSV printing. The receiver checks common installation folders. JPG/PNG printing uses Windows printing APIs and does not need SumatraPDF.
+- **SumatraPDF installed once** for PDF printing. **LibreOffice installed once** for Office/OpenDocument, HTML/XML, TXT, RTF and CSV printing. The receiver checks common installation folders. JPG/PNG printing uses Windows printing APIs and does not need SumatraPDF.
 - Set **Brother HL-B2100DB** as the Windows default printer before printing.
 
 Pairing alone does not guarantee that the Bluetooth driver can host an RFCOMM service. Some adapters/drivers may not support server mode.
