@@ -1,0 +1,91 @@
+name: Complete Printer Package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - name: Upload APK for packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  windows:
+    name: Build Windows Receiver
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish Windows x64 receiver
+        run: dotnet publish windows-receiver/WindowsReceiver.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Upload receiver for packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-receiver
+          path: publish/
+          if-no-files-found: error
+
+  package:
+    name: Create One Folder Package
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android and Windows files
+        uses: actions/download-artifact@v4
+        with:
+          path: BT-Printer-Package
+      - name: Add setup instructions
+        run: |
+          cat > BT-Printer-Package/README-FIRST.txt <<'EOF'
+          BT PRINTER - QUICK START
+
+          ANDROID:
+          1. Open the android-apk folder.
+          2. Copy app-debug.apk to your Android phone and install it.
+          3. Allow the requested Bluetooth permissions.
+
+          WINDOWS:
+          1. Open the windows-receiver folder.
+          2. Run BTPrinterReceiver.exe.
+          3. Keep the receiver running while sending a file from the phone.
+          4. Confirm printing in the receiver window when prompted.
+
+          REQUIREMENTS:
+          - Phone and PC must be paired over Bluetooth.
+          - The PC Bluetooth adapter/driver must support Bluetooth Classic RFCOMM server mode.
+          - Set the intended printer as the Windows default printer.
+          - SumatraPDF is needed for PDF printing.
+          - LibreOffice is needed for Office/OpenDocument and supported text document formats.
+          - Check the Windows print queue and printer; a submitted job does not guarantee paper output.
+
+          This package is a debug APK and a Windows x64 receiver. Test with your own PC, phone,
+          Bluetooth adapter and printer. Do not close the receiver while transferring files.
+          EOF
+      - name: Upload one combined package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BT-Printer-Complete-Package
+          path: BT-Printer-Package/
+          if-no-files-found: error
