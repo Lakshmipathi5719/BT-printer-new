@@ -1,36 +1,23 @@
-# BT Printer - Windows Receiver and Print Bridge
+# BT Printer - Windows Receiver
 
-The Windows receiver listens for Bluetooth Classic RFCOMM/SPP using the same standard UUID as the Android app:
+Windows Forms Bluetooth Classic RFCOMM/SPP receiver for the Android BT Printer app.
 
-`00001101-0000-1000-8000-00805F9B34FB`
+## Behaviour
 
-## Current features
+- Click **RUN RECEIVER** once; keep the window open.
+- Receives the mobile file using the SPP UUID `00001101-0000-1000-8000-00805F9B34FB`.
+- Automatically saves every accepted file in the package root's **Received Files** folder (one level above the Windows-Receiver folder).
+- Automatically submits the saved file to the Windows default printer. No per-file confirmation dialog is shown.
+- If printing fails, the original received file remains saved and the error is written to the receiver log and print history.
+- **OPEN RECEIVED FILES** opens the saved files folder; **OPEN PRINT HISTORY** opens PrintHistory.csv.
 
-- Starts an RFCOMM/SPP service on the Windows PC.
-- Receives a 4-byte file length, UTF-8 filename metadata, and the original file bytes.
-- Accepts PDF, JPG/JPEG, PNG, BMP, GIF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS/ODP, HTML, XML, TXT, RTF and CSV files up to 25 MiB.
-- Checks file signatures before saving.
-- Saves files in **Documents\\BTPrinter\\Received**.
-- Asks before printing each received file (type **Y** to print).
-- Sends PDFs to the Windows default printer using SumatraPDF command-line printing.
-- Sends JPG/JPEG/PNG/BMP/GIF images to the Windows default printer using Windows printing APIs.
-- Converts Office and text documents to PDF with LibreOffice, then prints the PDF.
-- Fits images/PDF pages to the printable page area.
+## Print support
 
-## Requirements
+PDF uses SumatraPDF. JPG/JPEG/PNG/BMP/GIF use the Windows printing API. Office/OpenDocument, HTML/XML and text formats are converted to PDF using LibreOffice and then printed.
 
-- Windows 10 or Windows 11.
-- Bluetooth adapter and Windows driver that support Bluetooth Classic RFCOMM server mode.
-- Phone paired with the PC.
-- .NET 8 SDK to build from source (or use the packaged release when available).
-- **SumatraPDF installed once** for PDF printing. **LibreOffice installed once** for Office/OpenDocument, HTML/XML, TXT, RTF and CSV printing. The receiver checks common installation folders. JPG/PNG printing uses Windows printing APIs and does not need SumatraPDF.
-- Set **Brother HL-B2100DB** as the Windows default printer before printing.
-
-Pairing alone does not guarantee that the Bluetooth driver can host an RFCOMM service. Some adapters/drivers may not support server mode.
+Install SumatraPDF for PDF printing and LibreOffice for the document formats that require conversion. Set the installed Brother HL-B2100DB Windows driver/printer as the Windows default printer. The receiver does not install printer drivers.
 
 ## Build
-
-From this folder, run:
 
 ```powershell
 dotnet restore
@@ -38,16 +25,10 @@ dotnet build -c Release
 dotnet run -c Release
 ```
 
-Keep the receiver window open. In the Android app, select the paired PC, choose one of the supported file formats, and tap **Send to PC**. After the file is received, type **Y** in the receiver window to send it to the default printer, or any other key/Enter to save without printing.
+For the packaged layout, keep `Windows-Receiver` beside `Received Files` inside the extracted project folder. The receiver uses the package root for saved files.
 
-Received files are saved under:
+## Requirements and limits
 
-```
-%USERPROFILE%\\Documents\\BTPrinter\\Received
-```
+Windows 10/11, .NET 8, paired phone, Bluetooth adapter/driver supporting RFCOMM server mode, maximum file size 25 MiB. Supported extensions are PDF, JPG, JPEG, PNG, BMP, GIF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, RTF, CSV, ODT, ODS, ODP, HTML, HTM and XML.
 
-## Printing status
-
-A successful print command means the print component accepted/submitted the job. It does **not** prove that paper physically came out. Check the Windows printer queue and the printer itself. The Brother HL-B2100DB is monochrome.
-
-The receiver asks before each print to prevent unexpected paper use. This first protocol version does not yet include a transfer acknowledgement or cryptographic file-integrity check.
+A print job being submitted is not proof that paper physically printed. Check the Windows queue and printer. Bluetooth pairing alone does not guarantee RFCOMM server support.
