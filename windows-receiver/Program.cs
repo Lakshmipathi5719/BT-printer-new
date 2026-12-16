@@ -146,19 +146,28 @@ internal sealed class ReceiverForm : Form
                 string savedPath = ReceiveOneFile(client);
                 Log("Received and saved: " + savedPath);
                 AppendHistory(savedPath, "RECEIVED - SAVED");
-                try
+                if (ConfirmPrint(savedPath))
                 {
-                    string ext = Path.GetExtension(savedPath).ToLowerInvariant();
-                    if (ext == ".pdf") PrintPdf(savedPath);
-                    else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
-                    else PrintOfficeOrText(savedPath);
-                    Log("AUTO PRINT: job submitted. Check Windows print queue and printer.");
-                    AppendHistory(savedPath, "AUTO PRINT - SUBMITTED");
+                    try
+                    {
+                        string ext = Path.GetExtension(savedPath).ToLowerInvariant();
+                        if (ext == ".pdf") PrintPdf(savedPath);
+                        else if (new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(ext)) PrintImage(savedPath);
+                        else PrintOfficeOrText(savedPath);
+                        Log("PRINT JOB SUBMITTED. Check the Windows print queue and printer.");
+                        AppendHistory(savedPath, "PRINT - SUBMITTED");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("PRINT FAILED: " + ex.Message + " | File remains saved.");
+                        AppendHistory(savedPath, "PRINT FAILED: " + ex.Message);
+                        ShowError("The file was received, but printing failed.\\n\\n" + ex.Message + "\\n\\nThe file remains in Received Files.");
+                    }
                 }
-                catch (Exception ex)
+                else
                 {
-                    Log("AUTO PRINT FAILED: " + ex.Message + " | File remains saved.");
-                    AppendHistory(savedPath, "AUTO PRINT FAILED: " + ex.Message);
+                    Log("User chose not to print. File remains saved.");
+                    AppendHistory(savedPath, "PRINT SKIPPED BY USER");
                 }
                 SetStatus("Status: Running - waiting for phone");
             }
@@ -185,6 +194,22 @@ internal sealed class ReceiverForm : Form
         if (IsDisposed || !IsHandleCreated) return;
         if (InvokeRequired) { BeginInvoke((Action)(() => SetStatus(value))); return; }
         statusLabel.Text = value;
+    }
+
+    private bool ConfirmPrint(string path)
+    {
+        if (IsDisposed || !IsHandleCreated) return false;
+        if (InvokeRequired)
+            return (bool)Invoke((Func<bool>)(() => ConfirmPrint(path)));
+
+        string fileName = Path.GetFileName(path);
+        return MessageBox.Show(
+            this,
+            $"File received successfully:\\n{fileName}\\n\\nDo you want to print this file now?\\n\\nChoose No to keep it saved without printing.",
+            "BT Printer - Print confirmation",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
     }
 
     private void ShowInfo(string message)
