@@ -161,7 +161,7 @@ internal sealed class ReceiverForm : Form
                     {
                         Log("PRINT FAILED: " + ex.Message + " | File remains saved.");
                         AppendHistory(savedPath, "PRINT FAILED: " + ex.Message);
-                        ShowError("The file was received, but printing failed.\\n\\n" + ex.Message + "\\n\\nThe file remains in Received Files.");
+                        ShowError("The file was received, but printing failed.\n\n" + ex.Message + "\n\nThe file remains in Received Files.");
                     }
                 }
                 else
@@ -205,7 +205,7 @@ internal sealed class ReceiverForm : Form
         string fileName = Path.GetFileName(path);
         return MessageBox.Show(
             this,
-            $"File received successfully:\\n{fileName}\\n\\nDo you want to print this file now?\\n\\nChoose No to keep it saved without printing.",
+            $"File received successfully:\n{fileName}\n\nDo you want to print this file now?\n\nChoose No to keep it saved without printing.",
             "BT Printer - Print confirmation",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question,
