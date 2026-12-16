@@ -58,7 +58,7 @@ jobs:
           path: build-artifacts
       - name: Create requested single-folder layout
         run: |
-          mkdir -p BT-Printer-Project/APK BT-Printer-Project/Windows-Receiver BT-Printer-Project/Received-Files
+          mkdir -p BT-Printer-Project/APK BT-Printer-Project/Windows-Receiver BT-Printer-Project/"Received Files"
           cp build-artifacts/android-apk/app-debug.apk BT-Printer-Project/APK/BTPrinter.apk
           cp -a build-artifacts/windows-receiver/. BT-Printer-Project/Windows-Receiver/
           cat > BT-Printer-Project/README-FIRST.txt <<'EOF'
