@@ -28,7 +28,7 @@ The receiver saves incoming files into the sibling `Received Files` folder besid
 - Install `APK/BTPrinter.apk` on Android.
 - Pair phone and PC in Bluetooth settings.
 - Run `Windows-Receiver/BTPrinterReceiver.exe` and click **RUN RECEIVER**.
-- Send a supported file from the phone. The receiver saves it and submits it to the default printer without a per-file confirmation.
+- Send a supported file from the phone. The receiver saves it and submits it to the default printer after a per-file Yes/No confirmation.
 - Use **OPEN RECEIVED FILES** and **OPEN PRINT HISTORY** in the receiver window.
 
 Printer drivers and document conversion utilities are not bundled. See the root README for requirements and limitations.

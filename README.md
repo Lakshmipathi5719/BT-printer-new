@@ -1,6 +1,6 @@
 # BT Printer Project
 
-Offline Android-to-Windows Bluetooth printing. The phone sends a supported file; the Windows receiver automatically saves it in the package's **Received Files** folder and submits it to the Windows default printer without asking for confirmation on the PC.
+Offline Android-to-Windows Bluetooth printing. The phone sends a supported file; the Windows receiver saves it in the package's **Received Files** folder, then asks the user whether to print it.
 
 ## One-folder package layout
 
@@ -20,7 +20,7 @@ BT-Printer-Project/
 2. Extract the full package to a writable location on Windows.
 3. Open `Windows-Receiver/BTPrinterReceiver.exe` and click **RUN RECEIVER** once. Keep it open.
 4. In the Android app, choose the paired PC, select a supported file, and tap **Send to PC**.
-5. The receiver saves the original file under `Received Files`, then automatically submits it to the Windows default printer.
+5. The receiver saves the original file under `Received Files`, then displays a Yes/No confirmation before submitting it to the Windows default printer.
 6. Use **OPEN RECEIVED FILES** or **OPEN PRINT HISTORY** in the receiver to retrieve files and view print status.
 
 ## Requirements
