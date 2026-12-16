@@ -64,58 +64,95 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 24)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(30, 42, 100), Color.rgb(93, 57, 176), Color.rgb(32, 117, 190)))
+                intArrayOf(Color.rgb(8, 55, 180), Color.rgb(104, 35, 205), Color.rgb(5, 145, 220)))
         }
-        val scroll = ScrollView(this).apply { addView(root) }
-        val brand = TextView(this).apply {
-            text = "BT PRINTER"
-            textSize = 28f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 26, 22, 18)
+        }
+        header.addView(TextView(this).apply {
+            text = "🖨  BT PRINTER"
+            textSize = 27f
             setTextColor(Color.WHITE)
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = .08f
-        }
-        root.addView(brand)
-        root.addView(TextView(this).apply {
-            text = "OFFLINE • BLUETOOTH PRINTING"
-            textSize = 12f
-            setTextColor(Color.rgb(220, 228, 255))
-            setPadding(0, 4, 0, 20)
-            letterSpacing = .06f
         })
+        header.addView(TextView(this).apply {
+            text = "OFFLINE BLUETOOTH WIRELESS PRINTING"
+            textSize = 11f
+            letterSpacing = .08f
+            setTextColor(Color.rgb(230, 240, 255))
+            setPadding(2, 5, 0, 0)
+        })
+        root.addView(header)
+
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 8, 16, 24)
+        }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(18, 20, 18, 20)
+            background = rounded(Color.WHITE, 24f)
+            elevation = 8f
+        }
+        hero.addView(TextView(this).apply {
+            text = "📄"
+            textSize = 42f
+            gravity = Gravity.CENTER
+        })
+        hero.addView(TextView(this).apply {
+            text = "Print wirelessly via Bluetooth"
+            textSize = 19f
+            setTextColor(navy)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        })
+        hero.addView(TextView(this).apply {
+            text = "No Internet  •  No Wi-Fi  •  Just Bluetooth"
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 6, 0, 0)
+        })
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 20, 20, 20)
-            background = rounded(Color.WHITE, 26f)
-            elevation = 8f
+            setPadding(18, 14, 18, 18)
+            background = rounded(Color.WHITE, 24f)
+            elevation = 7f
         }
-        root.addView(card, LinearLayout.LayoutParams(-1, -2))
-        card.addView(sectionTitle("1. CONNECT TO WINDOWS PC"))
+        content.addView(card, LinearLayout.LayoutParams(-1, -2))
+        card.addView(sectionTitle("1. BLUETOOTH CONNECTION"))
         card.addView(TextView(this).apply {
-            text = "Pair your phone and PC in Android / Windows Bluetooth settings. Start the Windows Receiver before sending."
+            text = "Pair your Android phone with the Windows PC in Bluetooth settings. Start BT Printer Receiver on the PC first."
             textSize = 13f
             setTextColor(Color.DKGRAY)
-            setPadding(0, 5, 0, 12)
+            setPadding(0, 4, 0, 10)
         })
         deviceSpinner = Spinner(this)
-        card.addView(deviceSpinner, LinearLayout.LayoutParams(-1, 52))
-        val refresh = styledButton("↻  Refresh paired devices", purple)
-        card.addView(refresh, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 8 })
+        card.addView(deviceSpinner, LinearLayout.LayoutParams(-1, 50))
+        val refresh = styledButton("↻  REFRESH PAIRED DEVICES", purple)
+        card.addView(refresh, LinearLayout.LayoutParams(-1, 50).apply { topMargin = 8 })
         refresh.setOnClickListener { loadDevices() }
 
-        card.addView(sectionTitle("2. SELECT A DOCUMENT"))
+        card.addView(sectionTitle("2. FILE SELECTION"))
         fileLabel = TextView(this).apply {
-            text = "No file selected"
+            text = "📁  No file selected"
             textSize = 14f
             setTextColor(Color.DKGRAY)
-            setPadding(12, 14, 12, 14)
-            background = rounded(Color.rgb(241, 244, 252), 14f)
+            setPadding(14, 15, 14, 15)
+            background = rounded(Color.rgb(240, 244, 255), 14f)
         }
         card.addView(fileLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
         val choose = styledButton("＋  CHOOSE FILE", blue)
-        card.addView(choose, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 10 })
+        card.addView(choose, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 9 })
         choose.setOnClickListener {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -123,13 +160,32 @@ class MainActivity : Activity() {
             }, pickFile)
         }
 
-        card.addView(sectionTitle("3. SEND TO PRINTER PC"))
+        card.addView(sectionTitle("3. PRINT OPTIONS"))
+        val options = TextView(this).apply {
+            text = "Color / B&W  •  Portrait / Landscape  •  Copies  •  Pages  •  Duplex  •  Quality"
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+            setPadding(12, 12, 12, 12)
+            background = rounded(Color.rgb(240, 244, 255), 14f)
+        }
+        card.addView(options, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+        card.addView(TextView(this).apply {
+            text = "Print options are shown as planned features; the current Windows receiver protocol does not yet receive these settings."
+            textSize = 11f
+            setTextColor(Color.rgb(170, 75, 30))
+            setPadding(4, 6, 4, 0)
+        })
+
+        card.addView(sectionTitle("4. SEND TO WINDOWS PC"))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = View.GONE
             isIndeterminate = true
         }
         card.addView(progress, LinearLayout.LayoutParams(-1, 8).apply { topMargin = 8 })
-        sendButton = styledButton("➤  SEND TO PC", Color.rgb(16, 160, 120)).apply { isEnabled = false; alpha = .55f }
+        sendButton = styledButton("➤  SEND TO PC", Color.rgb(12, 170, 105)).apply {
+            isEnabled = false
+            alpha = .55f
+        }
         card.addView(sendButton, LinearLayout.LayoutParams(-1, 56).apply { topMargin = 12 })
         sendButton.setOnClickListener { sendFile() }
 
@@ -140,14 +196,14 @@ class MainActivity : Activity() {
             setPadding(12, 16, 12, 4)
         }
         card.addView(status)
-        root.addView(TextView(this).apply {
-            text = "Supports common PDF, image, Office and text files • Maximum 25 MB"
+        content.addView(TextView(this).apply {
+            text = "BT PRINTER  •  MOBILE TO PC"
             textSize = 11f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(6, 16, 6, 0)
         })
-        setContentView(scroll)
+        setContentView(root)
     }
 
     private fun sectionTitle(value: String) = TextView(this).apply {
